@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>릴 오브 나이츠 서바이버</title>
+<meta name="claude:search" content="릴 오브 나이츠 서바이버: 브라우저에서 바로 하는 뱀서라이크 생존 게임. 기사 10명 가운데 하나를 골라 성 안뜰에서 몰려드는 몬스터를 10분 동안 버틴다. 2.5D survivors-like action game with chibi knights.">
+<style>
+html,body{margin:0;height:100%;background:#23202f;overflow:hidden;touch-action:none;color:#fbf7ea;font:16px/1.5 "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+#canvas{display:block}#canvas:focus{outline:none}
+#load{position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;background:#23202f;padding:20px}
+#load h1{margin:0;font-size:34px;line-height:1.1;color:#dcea5a}
+#load p{margin:0;white-space:pre-line}
+progress{width:min(320px,80vw);height:14px;accent-color:#dcea5a;margin:auto}
+#turn{display:none;position:fixed;left:50%;bottom:10px;transform:translateX(-50%);padding:8px 14px;border:2px solid #dcea5a;border-radius:10px;background:#23202f;white-space:nowrap;font-weight:bold}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:520px){#turn.on{display:block}}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="turn" class="on">휴대폰을 세로로 들면 글자와 단추가 커집니다</div>
+<div id="load"><h1>릴 오브 나이츠 서바이버</h1><progress id="bar" max="1" value="0"></progress><p id="say">게임을 불러오는 중입니다</p></div>
+<script src="godot.js"></script>
+<script>
+const PARTS = ["game.wasm.0.js", "game.wasm.1.js", "game.pck.0.js", "game.pck.1.js", "game.pck.2.js", "game.pck.3.js", "game.pck.4.js", "game.pck.5.js", "game.pck.6.js"];  // 게임 자료를 나눈 파일들. 스크립트로 읽어서 파일을 더블클릭해 열어도 돌아간다
+const got = {}, $ = id => document.getElementById(id);
+window.part = (name, i, text) => { (got[name] ??= [])[i] = text; };
+const read = src => new Promise((ok, no) => {
+  const s = document.createElement('script');
+  s.src = src; s.onload = () => { s.remove(); ok(); }; s.onerror = () => no(new Error(src + ' 파일을 읽지 못했습니다'));
+  document.head.append(s);
+});
+const bytes = text => { const b = atob(text), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+async function unpack(name, type) {
+  const packed = new Blob(got[name].map(bytes)); delete got[name];
+  const data = await new Response(packed.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  files[name] = () => new Response(data, { headers: { 'Content-Type': type } });
+}
+// 가로로 든 휴대폰에만 뜨는 안내. 누르거나 6초가 지나면 사라지고, 다시 가로로 돌리면 또 뜬다
+let hush; const turn = () => { $('turn').classList.add('on'); clearTimeout(hush); hush = setTimeout(() => $('turn').classList.remove('on'), 6000); };
+$('turn').onclick = () => $('turn').classList.remove('on');
+matchMedia('(orientation:landscape)').addEventListener('change', turn);
+const files = {}, net = window.fetch.bind(window);
+window.fetch = (u, o) => { const f = files[String(u.url ?? u).split('/').pop()]; return f ? Promise.resolve(f()) : net(u, o); };
+(async () => {
+  try {
+    const lack = Engine.getMissingFeatures({ threads: false });
+    if (lack.length) throw new Error('이 브라우저에 없는 기능이 있습니다: ' + lack.join(', '));
+    if (!window.DecompressionStream) throw new Error('브라우저가 오래되었습니다. 최신으로 올린 뒤 다시 열어 주세요(아이폰은 iOS 16.4 이상).');
+    let n = 0;
+    await Promise.all(PARTS.map(p => read(p).then(() => { $('bar').value = ++n / PARTS.length * .9; })));
+    $('say').textContent = '거의 다 됐습니다';
+    await unpack('game.wasm', 'application/wasm');
+    await unpack('game.pck', 'application/octet-stream');
+    await new Engine({ canvas: $('canvas'), executable: 'game', mainPack: 'game.pck', args: [], canvasResizePolicy: 2,
+      ensureCrossOriginIsolationHeaders: false, focusCanvas: true, gdextensionLibs: [], fileSizes: {} }).startGame();
+    $('load').remove(); turn();
+  } catch (e) {
+    console.error(e);
+    $('bar').remove();
+    $('say').textContent = '게임을 열지 못했습니다.\n' + (e.message || e);
+  }
+})();
+</script>
+</body>
+</html>
